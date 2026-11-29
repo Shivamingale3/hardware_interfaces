@@ -18,6 +18,7 @@
 
 #include <android/binder_manager.h>
 #include <android/binder_process.h>
+#include <cutils/properties.h>
 #include <utils/Log.h>
 
 #include "BluetoothAudioProviderFactory.h"
@@ -26,9 +27,14 @@ using ::aidl::android::hardware::bluetooth::audio::BluetoothAudioProviderFactory
 
 extern "C" __attribute__((visibility("default"))) binder_status_t
 createIBluetoothAudioProviderFactory() {
-    binder_status_t aidl_status_war = STATUS_UNKNOWN_ERROR;
-    ALOGW_IF(aidl_status_war == STATUS_OK, "Could not register AOSP HAL, status=%d", aidl_status_war);
-    return aidl_status_war;
+    // Devices whose (legacy HIDL) audio HAL still relies on the AOSP Bluetooth audio HAL opt
+    // back in with ro.vendor.bluetooth.audio.use_aosp_hal=true; otherwise the Bluetooth stack
+    // waits forever for IBluetoothAudioProviderFactory and never leaves TURNING_ON.
+    if (!property_get_bool("ro.vendor.bluetooth.audio.use_aosp_hal", false)) {
+        binder_status_t aidl_status_war = STATUS_UNKNOWN_ERROR;
+        ALOGW_IF(aidl_status_war == STATUS_OK, "Could not register AOSP HAL, status=%d", aidl_status_war);
+        return aidl_status_war;
+    }
     auto factory = ::ndk::SharedRefBase::make<BluetoothAudioProviderFactory>();
     const std::string instance_name =
             std::string() + BluetoothAudioProviderFactory::descriptor + "/default";
